@@ -1,4 +1,5 @@
 {{- if .Values.admin.enabled -}}
+{{- $securityContext := .Values.admin.securityContext | default dict -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -76,10 +77,30 @@ spec:
       containers:
         - name: shenyu-admin
           image: {{ .Values.admin.image }}:{{ required "A valid .Values.version entry required!" .Values.version }}
-          imagePullPolicy: Always
+          {{- with dig "imagePullPolicy" "Always" .Values.admin }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          {{- with $securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - containerPort: 9095
           env:
+            {{- with .Values.admin.jwtSecret }}
+            - name: SHENYU_JWT_SECRETKEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "admin.jwtSecret.name is required" .name | quote }}
+                  key: {{ required "admin.jwtSecret.key is required" .key | quote }}
+            {{- end }}
+            {{- with .Values.syncTokenSecret }}
+            - name: SHENYU_SYNC_WEBSOCKET_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "syncTokenSecret.name is required" .name | quote }}
+                  key: {{ required "syncTokenSecret.key is required" .key | quote }}
+            {{- end }}
             - name: 'TZ'
               value: 'Asia/Beijing'
             - name: ADMIN_JVM
@@ -101,6 +122,10 @@ spec:
             periodSeconds: 5
             failureThreshold: 12
           volumeMounts:
+          {{- if $securityContext.readOnlyRootFilesystem }}
+          - name: tmp
+            mountPath: /tmp
+          {{- end }}
           - name: shenyu-admin-config
             mountPath: /opt/shenyu-admin/conf/application.yml
             subPath: application.yml
@@ -126,6 +151,11 @@ spec:
             subPath: application-oracle.yml
           {{- end}}
       volumes:
+        {{- if $securityContext.readOnlyRootFilesystem }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ required ".Values.admin.tmpSizeLimit is required for a read-only root" (dig "tmpSizeLimit" "256Mi" .Values.admin) | quote }}
+        {{- end }}
         {{- if eq .Values.dataSource.active "mysql" }}
         - name: mysql-connector-volume
           emptyDir: { }

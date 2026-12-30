@@ -1,0 +1,43 @@
+version: "2.7.2"
+syncTokenSecret:
+  name: shenyu-sync
+  key: token
+admin:
+  imagePullPolicy: IfNotPresent
+  jwtSecret:
+    name: shenyu-admin
+    key: signing-key
+  securityContext: &readonly
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  javaOpts: "-Xms128m -Xmx512m -XX:ActiveProcessorCount=2"
+bootstrap:
+  securityContext: *readonly
+  javaOpts: "-Xms128m -Xmx768m -XX:ActiveProcessorCount=2"
+applicationConfig:
+  admin:
+    management:
+      health:
+        # Match the 2.7.2 H2 distribution. No mail server is configured.
+        mail:
+          enabled: false
+  bootstrap:
+    management:
+      endpoint:
+        health:
+          probes:
+            enabled: true
+          group:
+            readiness:
+              include: readinessState,websocketSync
+            liveness:
+              include: livenessState
+    shenyu:
+      sync:
+        websocket:
+          initial-sync-readiness: true

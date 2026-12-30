@@ -1,4 +1,5 @@
 {{- if .Values.bootstrap.enabled -}}
+{{- $securityContext := .Values.bootstrap.securityContext | default dict -}}
 # shenyu-bootstrap
 apiVersion: apps/v1
 kind: Deployment
@@ -18,6 +19,11 @@ spec:
         {{- include "shenyu.bootstrap.labels" . | nindent 8 }}
     spec:
       volumes:
+        {{- if $securityContext.readOnlyRootFilesystem }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ required ".Values.bootstrap.tmpSizeLimit is required for a read-only root" (dig "tmpSizeLimit" "256Mi" .Values.bootstrap) | quote }}
+        {{- end }}
         - name: shenyu-bootstrap-config
           configMap:
             name: {{ template "common.names.fullname" . }}-configmap
@@ -27,9 +33,23 @@ spec:
       containers:
         - name: shenyu-bootstrap
           image: {{ .Values.bootstrap.image }}:{{ required "A valid .Values.version entry required!" .Values.version }}
+          {{- with .Values.bootstrap.imagePullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          {{- with $securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - containerPort: 9195
           env:
+            {{- with .Values.syncTokenSecret }}
+            - name: SHENYU_SYNC_WEBSOCKET_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "syncTokenSecret.name is required" .name | quote }}
+                  key: {{ required "syncTokenSecret.key is required" .key | quote }}
+            {{- end }}
             - name: TZ
               value: Asia/Beijing
             - name: BOOT_JVM
@@ -49,6 +69,10 @@ spec:
             periodSeconds: 5
             failureThreshold: 12
           volumeMounts:
+            {{- if $securityContext.readOnlyRootFilesystem }}
+            - name: tmp
+              mountPath: /tmp
+            {{- end }}
             - name: shenyu-bootstrap-config
               mountPath: /opt/shenyu-bootstrap/conf/application.yml
               subPath: application.yml
