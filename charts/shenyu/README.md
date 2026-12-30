@@ -42,6 +42,11 @@ init containers have their own mounts. Each application also accepts an
 `imagePullPolicy`. The default remains Always for Admin and Kubernetes'
 image-tag default for Bootstrap.
 
+When upgrading from 0.6.3 with `--reuse-values`, an absent security context
+leaves the root filesystem unchanged. Admin still uses `Always` if the old
+values omit its pull policy. Enabling a read-only root without a size limit
+uses `256Mi` for that component. An explicitly empty limit is rejected.
+
 The optional `admin.jwtSecret` and `syncTokenSecret` references each require
 both `name` and `key`. Restart the affected pods after rotating Secret values
 or changing mounted ConfigMap files. A missing Secret or key prevents container
@@ -50,5 +55,29 @@ creation. A mismatched sync token prevents initial readiness. Check
 `/actuator/health/liveness` on Bootstrap for JSON status `UP`. The example
 includes `websocketSync` in readiness and disables the unused H2 mail check.
 
+### External databases and mail in 2.7.2
+
+The H2 example uses the packaged H2 profile. For MySQL, PostgreSQL or
+Oracle, the chart mounts its own database profile over the packaged one.
+Disabling the mail health check alone still leaves Admin needing a
+`JavaMailSender` and `spring.mail.username` at startup. Set
+`applicationConfig.admin.spring.mail` in your values, for example:
+
+```yaml
+applicationConfig:
+  admin:
+    spring:
+      mail:
+        host: smtp.example.invalid
+        username: alerts@example.invalid
+```
+
+Replace the placeholders with your mail settings. Keep credentials out of
+the ConfigMap. These settings cover startup with the example's mail health
+check disabled. Sending alerts requires a working SMTP configuration.
+
+### Rendering tests
+
 Run `python3 test/readonly.py` from the repository root with Helm 3 and PyYAML
-to verify default rendering, Secret references and all four database layouts.
+to check default rendering, Secret references, all four database layouts and
+upgrades with the new keys absent from the installed chart's defaults.

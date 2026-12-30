@@ -1,4 +1,5 @@
 {{- if .Values.admin.enabled -}}
+{{- $securityContext := .Values.admin.securityContext | default dict -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -76,10 +77,10 @@ spec:
       containers:
         - name: shenyu-admin
           image: {{ .Values.admin.image }}:{{ required "A valid .Values.version entry required!" .Values.version }}
-          {{- with .Values.admin.imagePullPolicy }}
+          {{- with dig "imagePullPolicy" "Always" .Values.admin }}
           imagePullPolicy: {{ . }}
           {{- end }}
-          {{- with .Values.admin.securityContext }}
+          {{- with $securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -121,7 +122,7 @@ spec:
             periodSeconds: 5
             failureThreshold: 12
           volumeMounts:
-          {{- if .Values.admin.securityContext.readOnlyRootFilesystem }}
+          {{- if $securityContext.readOnlyRootFilesystem }}
           - name: tmp
             mountPath: /tmp
           {{- end }}
@@ -150,10 +151,10 @@ spec:
             subPath: application-oracle.yml
           {{- end}}
       volumes:
-        {{- if .Values.admin.securityContext.readOnlyRootFilesystem }}
+        {{- if $securityContext.readOnlyRootFilesystem }}
         - name: tmp
           emptyDir:
-            sizeLimit: {{ required ".Values.admin.tmpSizeLimit is required for a read-only root" .Values.admin.tmpSizeLimit | quote }}
+            sizeLimit: {{ required ".Values.admin.tmpSizeLimit is required for a read-only root" (dig "tmpSizeLimit" "256Mi" .Values.admin) | quote }}
         {{- end }}
         {{- if eq .Values.dataSource.active "mysql" }}
         - name: mysql-connector-volume

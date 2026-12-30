@@ -1,4 +1,5 @@
 {{- if .Values.bootstrap.enabled -}}
+{{- $securityContext := .Values.bootstrap.securityContext | default dict -}}
 # shenyu-bootstrap
 apiVersion: apps/v1
 kind: Deployment
@@ -18,10 +19,10 @@ spec:
         {{- include "shenyu.bootstrap.labels" . | nindent 8 }}
     spec:
       volumes:
-        {{- if .Values.bootstrap.securityContext.readOnlyRootFilesystem }}
+        {{- if $securityContext.readOnlyRootFilesystem }}
         - name: tmp
           emptyDir:
-            sizeLimit: {{ required ".Values.bootstrap.tmpSizeLimit is required for a read-only root" .Values.bootstrap.tmpSizeLimit | quote }}
+            sizeLimit: {{ required ".Values.bootstrap.tmpSizeLimit is required for a read-only root" (dig "tmpSizeLimit" "256Mi" .Values.bootstrap) | quote }}
         {{- end }}
         - name: shenyu-bootstrap-config
           configMap:
@@ -35,7 +36,7 @@ spec:
           {{- with .Values.bootstrap.imagePullPolicy }}
           imagePullPolicy: {{ . }}
           {{- end }}
-          {{- with .Values.bootstrap.securityContext }}
+          {{- with $securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -68,7 +69,7 @@ spec:
             periodSeconds: 5
             failureThreshold: 12
           volumeMounts:
-            {{- if .Values.bootstrap.securityContext.readOnlyRootFilesystem }}
+            {{- if $securityContext.readOnlyRootFilesystem }}
             - name: tmp
               mountPath: /tmp
             {{- end }}
